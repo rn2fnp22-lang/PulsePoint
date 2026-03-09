@@ -1,0 +1,280 @@
+// Athena-style EMR - Core data model
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  npi       String?
+  address   String?
+  phone     String?
+  createdAt DateTime @default(now())
+  locations Location[]
+  providers Provider[]
+}
+
+model Location {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  address        String?
+  phone          String?
+  appointments   Appointment[]
+}
+
+model Provider {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String?  // link to auth later
+  firstName      String
+  lastName       String
+  npi            String?
+  credentials    String?  // MD, DO, NP, etc.
+  specialty      String?
+  appointments   Appointment[]
+  encounters     Encounter[]
+  inboxItems     InboxItem[]
+}
+
+model Patient {
+  id            String    @id @default(cuid())
+  mrn           String    @unique // Medical Record Number
+  firstName     String
+  lastName      String
+  dateOfBirth   DateTime
+  gender        String?   // M, F, O, U
+  ssn           String?
+  phone         String?
+  email         String?
+  address       String?
+  city          String?
+  state         String?
+  zip           String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  encounters    Encounter[]
+  problems      Problem[]
+  medications   Medication[]
+  allergies     Allergy[]
+  appointments  Appointment[]
+  insurance     Insurance[]
+  messagesSent InboxItem[] @relation("FromPatient")
+}
+
+model Insurance {
+  id           String   @id @default(cuid())
+  patientId    String
+  patient      Patient  @relation(fields: [patientId], references: [id])
+  payer        String   // Insurance name
+  memberId     String
+  groupNumber  String?
+  relationship String?  // self, spouse, child
+  priority     Int      @default(1) // 1 = primary
+}
+
+model Problem {
+  id          String    @id @default(cuid())
+  patientId   String
+  patient     Patient   @relation(fields: [patientId], references: [id])
+  encounterId String?
+  encounter   Encounter? @relation(fields: [encounterId], references: [id])
+  code        String    // ICD-10
+  description String
+  status      String    @default("active") // active, resolved, inactive
+  onsetDate   DateTime?
+  resolvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model Pharmacy {
+  id        String   @id @default(cuid())
+  name      String
+  npi       String?
+  address   String?
+  city      String?
+  state     String?
+  zip       String?
+  phone     String?
+  medications Medication[]
+}
+
+model Medication {
+  id                 String    @id @default(cuid())
+  patientId          String
+  patient            Patient   @relation(fields: [patientId], references: [id])
+  encounterId        String?   // encounter where prescribed
+  encounter          Encounter? @relation(fields: [encounterId], references: [id])
+  pharmacyId         String?
+  pharmacy           Pharmacy?  @relation(fields: [pharmacyId], references: [id])
+  prescriptionStatus String?   @default("pending") // pending, sent
+  sentAt             DateTime? // when sent to pharmacy
+  controlledSchedule String?   // II, III, IV, V – requires MFA to send
+  name               String
+  dose               String?
+  route              String?   // PO, IV, etc.
+  frequency          String?
+  sig                String?   // full sig for pharmacy
+  refills            Int       @default(0)
+  prescribedBy       String?
+  startDate          DateTime?
+  endDate            DateTime?
+  status             String    @default("active")
+  createdAt          DateTime  @default(now())
+}
+
+model MfaVerification {
+  id          String   @id @default(cuid())
+  providerId  String
+  medicationId String  @unique // one pending per medication
+  code        String   // 6-digit code
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+}
+
+model Allergy {
+  id          String   @id @default(cuid())
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id])
+  allergen    String
+  reaction    String?
+  severity    String?  // mild, moderate, severe
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+}
+
+model Encounter {
+  id              String   @id @default(cuid())
+  patientId       String
+  patient         Patient  @relation(fields: [patientId], references: [id])
+  providerId      String
+  provider        Provider @relation(fields: [providerId], references: [id])
+  appointmentId   String?  // link to appointment if visit was scheduled
+  appointment     Appointment? @relation(fields: [appointmentId], references: [id])
+  encounterDate   DateTime
+  type            String   // office, telehealth, hospital
+  chiefComplaint  String?
+  status          String   @default("in-progress") // in-progress, completed, cancelled
+  subjective      String?  // SOAP
+  objective       String?
+  assessment      String?
+  plan            String?
+  vitals          Json?    // { bp, hr, temp, weight, height }
+  ros             Json?    // Review of Systems: { systemKey: { value, note? } }
+  physicalExam    Json?    // Physical exam: { sectionKey: { normal, abnormalText?, findings? } }
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  medications     Medication[]
+  orders          Order[]
+  charges         Charge[]
+  procedures      EncounterProcedure[]
+  problems        Problem[]
+}
+
+model Appointment {
+  id          String    @id @default(cuid())
+  patientId   String
+  patient     Patient   @relation(fields: [patientId], references: [id])
+  providerId  String
+  provider    Provider  @relation(fields: [providerId], references: [id])
+  locationId  String
+  location    Location  @relation(fields: [locationId], references: [id])
+  start       DateTime
+  end         DateTime
+  type        String?   // office, follow-up, telehealth
+  status      String    @default("scheduled") // scheduled, checked-in, completed, no-show, cancelled
+  reason      String?
+  createdAt   DateTime  @default(now())
+  encounter   Encounter?
+}
+
+model OrderDestination {
+  id          String   @id @default(cuid())
+  type        String   // referral, imaging, lab
+  name        String   // facility or provider name
+  npi         String?
+  address     String?
+  city        String?
+  state       String?
+  zip         String?
+  phone       String?
+  orders      Order[]
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  encounterId     String
+  encounter       Encounter @relation(fields: [encounterId], references: [id])
+  patientId       String
+  destinationId   String?
+  destination     OrderDestination? @relation(fields: [destinationId], references: [id])
+  type            String   // lab, imaging, referral
+  description     String   // e.g. "CMP", "MRI Lumbar", "Cardiology referral"
+  clinicalInfo    String?  // indication, special instructions
+  status          String   @default("pending") // pending, sent, result-received, completed
+  sentAt          DateTime?
+  createdAt       DateTime @default(now())
+}
+
+model EncounterProcedure {
+  id          String   @id @default(cuid())
+  encounterId String
+  encounter   Encounter @relation(fields: [encounterId], references: [id])
+  code        String?   // CPT or internal code
+  description String   // e.g. "EKG 12-lead", "Rapid strep", "Urinalysis"
+  type        String?  // POC, office procedure, testing
+  performedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
+
+model Charge {
+  id             String   @id @default(cuid())
+  encounterId    String
+  encounter      Encounter @relation(fields: [encounterId], references: [id])
+  patientId      String
+  cptCode        String   // e.g. 99213, 99214
+  cptDescription String?
+  modifier       String?  // e.g. 25
+  units          Int      @default(1)
+  diagnosisCodes String   // ICD-10 comma-separated
+  amount         Float?   // charge amount
+  status         String   @default("draft") // draft, ready, submitted, paid
+  createdAt      DateTime @default(now())
+}
+
+model TelehealthSession {
+  id             String    @id @default(cuid())
+  encounterId    String?
+  appointmentId  String?
+  patientId      String
+  providerId     String
+  roomId         String    @unique  // URL-safe room identifier for video
+  providerSecret String    // secret in provider link (not guessable)
+  patientToken   String    @unique  // token in patient join link (sent to phone)
+  expiresAt      DateTime  // link invalid after this time
+  status         String    @default("waiting") // waiting, in_progress, completed
+  createdAt      DateTime  @default(now())
+}
+
+model InboxItem {
+  id            String   @id @default(cuid())
+  assigneeId    String?  // provider (staff) who receives this item
+  assignee      Provider? @relation(fields: [assigneeId], references: [id])
+  fromPatientId String?
+  fromPatient   Patient?  @relation("FromPatient", fields: [fromPatientId], references: [id])
+  type          String   // task, result, message, referral
+  title         String
+  body          String?
+  patientId     String?  // related patient (for results, messages)
+  priority      String   @default("normal") // low, normal, high, urgent
+  status        String   @default("pending") // pending, in-progress, completed
+  dueAt         DateTime?
+  createdAt     DateTime @default(now())
+}

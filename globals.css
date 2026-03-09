@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --athena-navy: #0f2942;
+  --athena-teal: #007a8c;
+  --athena-teal-light: #e0f4f7;
+  --athena-gray: #f5f7f8;
+}
+
+body {
+  @apply bg-athena-gray text-athena-navy antialiased;
+}
+
+@layer components {
+  .btn-primary {
+    @apply rounded-lg bg-athena-teal px-4 py-2 text-white font-medium hover:opacity-90 transition;
+  }
+  .btn-secondary {
+    @apply rounded-lg border border-athena-slate bg-white px-4 py-2 font-medium hover:bg-athena-teal-light transition;
+  }
+  .card {
+    @apply rounded-xl border border-gray-200 bg-white shadow-sm p-4;
+  }
+  .input {
+    @apply w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-athena-teal focus:ring-1 focus:ring-athena-teal outline-none;
+  }
+}
